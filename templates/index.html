@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paintball Tracker</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" integrity="sha256-9kPW/n5nn53j4WMRYAxe9c1rCY96Oogo/MKSVdKzPmI=" crossorigin="anonymous">
+  <style>
+    body { background:#0d1117; }
+
+    .pos-btn {
+      width:72px; height:72px;
+      border-radius:12px;
+      font-size:1.4rem; font-weight:700;
+      border:2px solid #30363d;
+      background:#161b22;
+      color:#8b949e;
+      cursor:pointer; transition:all 0.15s;
+      display:flex; align-items:center; justify-content:center;
+      flex-direction:column; gap:2px;
+    }
+    .pos-btn:hover { border-color:#58a6ff; color:#58a6ff; }
+    .pos-btn.selected-hide  { border-color:#3fb950 !important; background:#0d2a12 !important; color:#3fb950 !important; }
+    .pos-btn.selected-shoot { border-color:#f85149 !important; background:#2a0d0d !important; color:#f85149 !important; }
+    .pos-btn small { font-size:0.55rem; font-weight:400; opacity:0.7; }
+
+    .tire-icon { font-size:1.6rem; }
+
+    .hit-dot {
+      width:24px; height:24px; border-radius:50%;
+      display:inline-block; margin:2px;
+      border:2px solid #30363d;
+    }
+    .hit-dot.filled-you { background:#3fb950; border-color:#3fb950; }
+    .hit-dot.filled-her { background:#f85149; border-color:#f85149; }
+
+    .stat-bar-bg {
+      height:10px; border-radius:5px;
+      background:#21262d; overflow:hidden;
+    }
+    .stat-bar-fill {
+      height:100%; border-radius:5px;
+      transition:width 0.4s;
+    }
+
+    .rec-card {
+      background:linear-gradient(135deg,#0d2318,#0d1a2a);
+      border:1px solid #238636;
+      border-radius:12px;
+      padding:16px 20px;
+    }
+
+    .round-row { border-bottom:1px solid #21262d; padding:4px 0; font-size:0.8rem; }
+    .badge-hit   { background:#3fb950; color:#000; }
+    .badge-miss  { background:#30363d; color:#8b949e; }
+
+    .combo-badge {
+      background:#1c2128; border:1px solid #30363d;
+      border-radius:8px; padding:6px 12px;
+      font-size:0.8rem; display:inline-block;
+    }
+
+    .field {
+      background:linear-gradient(180deg,#1a2a1a,#0d1a0d);
+      border:2px solid #2a4a2a;
+      border-radius:16px;
+      padding:16px;
+    }
+  </style>
+</head>
+<body>
+<div class="container py-4" style="max-width:900px">
+
+  <!-- Header -->
+  <div class="d-flex align-items-center gap-3 mb-4">
+    <span style="font-size:2rem">🎯</span>
+    <div>
+      <h3 class="mb-0 fw-bold">Paintball Tracker</h3>
+      <div class="text-muted small">Track her patterns. Pick the perfect spot.</div>
+    </div>
+    <div class="ms-auto">
+      <button class="btn btn-outline-success btn-sm" onclick="newGame()">
+        <i class="bi bi-plus-circle me-1"></i>New Game
+      </button>
+    </div>
+  </div>
+
+  <div class="d-flex gap-4 align-items-start flex-wrap">
+
+    <!-- LEFT: Current game + round entry -->
+    <div style="flex:0 0 auto; width:320px">
+
+      <!-- Score -->
+      <div class="card mb-3" style="background:#161b22;border-color:#30363d">
+        <div class="card-body py-2">
+          <div id="no-game" class="text-muted text-center small py-2">No active game — click New Game</div>
+          <div id="game-score" class="d-none">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div class="text-center">
+                <div class="text-success small fw-bold">YOU</div>
+                <div id="your-dots" class="d-flex gap-1 justify-content-center mt-1"></div>
+              </div>
+              <div style="font-size:1.5rem;color:#30363d">VS</div>
+              <div class="text-center">
+                <div class="text-danger small fw-bold">SISTER</div>
+                <div id="her-dots" class="d-flex gap-1 justify-content-center mt-1"></div>
+              </div>
+            </div>
+            <div class="text-muted text-center" style="font-size:0.75rem">Round <span id="round-num">0</span> — First to 3 hits wins</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recommendation -->
+      <div class="rec-card mb-3 d-none" id="rec-card">
+        <div class="text-success small fw-bold mb-2"><i class="bi bi-lightbulb-fill me-1"></i>RECOMMENDATION</div>
+        <div class="d-flex gap-3">
+          <div class="text-center">
+            <div class="text-muted" style="font-size:0.65rem">HIDE AT</div>
+            <div class="fw-bold fs-3 text-success" id="rec-hide">—</div>
+          </div>
+          <div class="text-center">
+            <div class="text-muted" style="font-size:0.65rem">SHOOT AT</div>
+            <div class="fw-bold fs-3 text-danger" id="rec-shoot">—</div>
+          </div>
+          <div class="ms-auto text-end" style="font-size:0.72rem;color:#8b949e" id="rec-reason"></div>
+        </div>
+      </div>
+      <div class="alert alert-secondary py-2 mb-3 d-none" id="rec-none" style="font-size:0.8rem">
+        Play a few rounds first — recommendations appear after 3+ rounds of data.
+      </div>
+
+      <!-- Round entry -->
+      <div class="card mb-3" style="background:#161b22;border-color:#30363d" id="round-card">
+        <div class="card-header py-2" style="font-size:0.85rem;font-weight:600">
+          <i class="bi bi-pencil-square me-1"></i>Record This Round
+        </div>
+        <div class="card-body">
+
+          <!-- Field diagram -->
+          <div class="field mb-3">
+            <div class="text-center text-danger small mb-2 fw-semibold">— SISTER'S SIDE —</div>
+            <div class="d-flex justify-content-center gap-3 mb-3" id="her-pos-btns">
+              <button class="pos-btn" id="hh-1" onclick="selectHerHide(1)">🛞<small>1</small></button>
+              <button class="pos-btn" id="hh-2" onclick="selectHerHide(2)">🛞<small>2</small></button>
+              <button class="pos-btn" id="hh-3" onclick="selectHerHide(3)">🛞<small>3</small></button>
+            </div>
+            <div class="text-center text-muted small mb-1" style="font-size:0.65rem">← FIELD →</div>
+            <div class="d-flex justify-content-center gap-3 mt-3" id="your-pos-btns">
+              <button class="pos-btn" id="yh-1" onclick="selectYourHide(1)">🛞<small>1</small></button>
+              <button class="pos-btn" id="yh-2" onclick="selectYourHide(2)">🛞<small>2</small></button>
+              <button class="pos-btn" id="yh-3" onclick="selectYourHide(3)">🛞<small>3</small></button>
+            </div>
+            <div class="text-center text-success small mt-2 fw-semibold">— YOUR SIDE —</div>
+          </div>
+
+          <!-- Shoot selection -->
+          <div class="mb-3">
+            <div class="d-flex justify-content-between mb-2">
+              <small class="text-success">You aimed at her position:</small>
+              <small class="text-danger">She aimed at your position:</small>
+            </div>
+            <div class="d-flex justify-content-between">
+              <div class="d-flex gap-2">
+                <button class="pos-btn" style="width:48px;height:48px;font-size:1rem" id="ys-1" onclick="selectYourShoot(1)">1</button>
+                <button class="pos-btn" style="width:48px;height:48px;font-size:1rem" id="ys-2" onclick="selectYourShoot(2)">2</button>
+                <button class="pos-btn" style="width:48px;height:48px;font-size:1rem" id="ys-3" onclick="selectYourShoot(3)">3</button>
+              </div>
+              <div class="d-flex gap-2">
+                <button class="pos-btn" style="width:48px;height:48px;font-size:1rem" id="hs-1" onclick="selectHerShoot(1)">1</button>
+                <button class="pos-btn" style="width:48px;height:48px;font-size:1rem" id="hs-2" onclick="selectHerShoot(2)">2</button>
+                <button class="pos-btn" style="width:48px;height:48px;font-size:1rem" id="hs-3" onclick="selectHerShoot(3)">3</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="submit-area">
+            <button class="btn btn-success w-100" onclick="submitRound()" id="submit-btn" disabled>
+              <i class="bi bi-check-lg me-1"></i>Record Round
+            </button>
+          </div>
+
+          <!-- Round result flash -->
+          <div id="round-result" class="d-none mt-2 text-center fw-bold" style="font-size:1.1rem"></div>
+
+        </div>
+      </div>
+
+      <!-- Undo -->
+      <button class="btn btn-outline-secondary btn-sm w-100 mb-3 d-none" id="undo-btn" onclick="undoRound()">
+        <i class="bi bi-arrow-counterclockwise me-1"></i>Undo Last Round
+      </button>
+
+    </div><!-- /LEFT -->
+
+    <!-- RIGHT: Stats -->
+    <div style="flex:1;min-width:260px">
+
+      <div id="stats-panel">
+        <div class="text-muted text-center py-5" id="no-stats">
+          <i class="bi bi-bar-chart" style="font-size:2rem"></i>
+          <div class="mt-2">Stats appear after first round</div>
+        </div>
+
+        <div id="stats-content" class="d-none">
+
+          <!-- Summary -->
+          <div class="card mb-3" style="background:#161b22;border-color:#30363d">
+            <div class="card-body py-2">
+              <div class="d-flex justify-content-between text-center">
+                <div>
+                  <div class="text-muted small">Total Rounds</div>
+                  <div class="fw-bold fs-4" id="st-total">0</div>
+                </div>
+                <div>
+                  <div class="text-success small">Your Hit Rate</div>
+                  <div class="fw-bold fs-4 text-success" id="st-your-rate">0%</div>
+                </div>
+                <div>
+                  <div class="text-danger small">Her Hit Rate</div>
+                  <div class="fw-bold fs-4 text-danger" id="st-her-rate">0%</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Her patterns -->
+          <div class="card mb-3" style="background:#161b22;border-color:#30363d">
+            <div class="card-header py-2" style="font-size:0.82rem;font-weight:600">
+              <i class="bi bi-eye me-1 text-danger"></i>Her Patterns
+            </div>
+            <div class="card-body">
+              <div class="mb-3">
+                <div class="d-flex justify-content-between small text-muted mb-1">
+                  <span>Where she HIDES</span><span class="text-success">→ aim here</span>
+                </div>
+                <div id="her-hide-bars"></div>
+              </div>
+              <div>
+                <div class="d-flex justify-content-between small text-muted mb-1">
+                  <span>Where she SHOOTS</span><span class="text-warning">→ avoid here</span>
+                </div>
+                <div id="her-shoot-bars"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Her top combos -->
+          <div class="card mb-3" style="background:#161b22;border-color:#30363d">
+            <div class="card-header py-2" style="font-size:0.82rem;font-weight:600">
+              <i class="bi bi-diagram-3 me-1 text-warning"></i>Her Favourite Combos
+            </div>
+            <div class="card-body py-2" id="combos-list"></div>
+          </div>
+
+          <!-- Last round context -->
+          <div class="card mb-3" style="background:#161b22;border-color:#30363d" id="seq-card">
+            <div class="card-header py-2" style="font-size:0.82rem;font-weight:600">
+              <i class="bi bi-arrow-repeat me-1 text-info"></i>After Last Round
+            </div>
+            <div class="card-body py-2 small" id="seq-content"></div>
+          </div>
+
+          <!-- Game history -->
+          <div class="card" style="background:#161b22;border-color:#30363d">
+            <div class="card-header py-2" style="font-size:0.82rem;font-weight:600">
+              <i class="bi bi-clock-history me-1"></i>Game History
+            </div>
+            <div class="card-body p-2" id="game-history"></div>
+          </div>
+
+        </div>
+      </div>
+
+    </div><!-- /RIGHT -->
+
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>
+<script>
+
+let gameId     = null;
+let yourHits   = 0;
+let herHits    = 0;
+let roundCount = 0;
+
+// Selections for current round
+let yourHide  = null;
+let yourShoot = null;
+let herHide   = null;
+let herShoot  = null;
+
+// ── Init ──────────────────────────────────────────────────────────────────
+async function init() {
+  await loadActiveGame();
+  await loadStats();
+  await loadHistory();
+}
+
+// ── Game management ───────────────────────────────────────────────────────
+async function newGame() {
+  if (gameId && roundCount === 0) return; // already fresh game
+  if (!confirm('Start a new game? Current game will be marked as abandoned.')) return;
+  const r = await fetch('/api/games/new', {method:'POST'});
+  const d = await r.json();
+  gameId = d.game_id;
+  yourHits = herHits = roundCount = 0;
+  clearSelections();
+  updateScoreUI();
+  document.getElementById('round-result').classList.add('d-none');
+  await loadStats();
+  await loadHistory();
+}
+
+async function loadActiveGame() {
+  const r = await fetch('/api/games/active');
+  const d = await r.json();
+  if (d) {
+    gameId     = d.id;
+    yourHits   = d.your_hits;
+    herHits    = d.her_hits;
+    roundCount = d.rounds.length;
+    updateScoreUI();
+  } else {
+    // Auto-create a game on first visit
+    const r2 = await fetch('/api/games/new', {method:'POST'});
+    const d2  = await r2.json();
+    gameId = d2.game_id;
+    updateScoreUI();
+  }
+}
+
+function updateScoreUI() {
+  document.getElementById('no-game').classList.add('d-none');
+  document.getElementById('game-score').classList.remove('d-none');
+  document.getElementById('round-num').textContent = roundCount;
+  document.getElementById('undo-btn').classList.toggle('d-none', roundCount === 0);
+
+  // Hit dots (3 each)
+  const yourDots = document.getElementById('your-dots');
+  const herDots  = document.getElementById('her-dots');
+  yourDots.innerHTML = '';
+  herDots.innerHTML  = '';
+  for (let i = 0; i < 3; i++) {
+    const d = document.createElement('div');
+    d.className = 'hit-dot' + (i < yourHits ? ' filled-you' : '');
+    yourDots.appendChild(d);
+  }
+  for (let i = 0; i < 3; i++) {
+    const d = document.createElement('div');
+    d.className = 'hit-dot' + (i < herHits ? ' filled-her' : '');
+    herDots.appendChild(d);
+  }
+}
+
+// ── Round selection ───────────────────────────────────────────────────────
+function clearSelections() {
+  yourHide = yourShoot = herHide = herShoot = null;
+  [1,2,3].forEach(i => {
+    document.getElementById(`yh-${i}`).className = 'pos-btn';
+    document.getElementById(`ys-${i}`).className = 'pos-btn';
+    document.getElementById(`hh-${i}`).className = 'pos-btn';
+    document.getElementById(`hs-${i}`).className = 'pos-btn';
+  });
+  document.getElementById('submit-btn').disabled = true;
+}
+
+function checkSubmitReady() {
+  document.getElementById('submit-btn').disabled =
+    !(yourHide && yourShoot && herHide && herShoot);
+}
+
+function selectYourHide(n) {
+  yourHide = n;
+  [1,2,3].forEach(i => {
+    document.getElementById(`yh-${i}`).className = 'pos-btn' + (i===n ? ' selected-hide' : '');
+  });
+  checkSubmitReady();
+}
+function selectYourShoot(n) {
+  yourShoot = n;
+  [1,2,3].forEach(i => {
+    document.getElementById(`ys-${i}`).className = 'pos-btn' + (i===n ? ' selected-shoot' : '');
+  });
+  checkSubmitReady();
+}
+function selectHerHide(n) {
+  herHide = n;
+  [1,2,3].forEach(i => {
+    document.getElementById(`hh-${i}`).className = 'pos-btn' + (i===n ? ' selected-hide' : '');
+  });
+  checkSubmitReady();
+}
+function selectHerShoot(n) {
+  herShoot = n;
+  [1,2,3].forEach(i => {
+    document.getElementById(`hs-${i}`).className = 'pos-btn' + (i===n ? ' selected-shoot' : '');
+  });
+  checkSubmitReady();
+}
+
+// ── Submit round ──────────────────────────────────────────────────────────
+async function submitRound() {
+  const r = await fetch('/api/rounds', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      game_id:    gameId,
+      your_hide:  yourHide,
+      your_shoot: yourShoot,
+      her_hide:   herHide,
+      her_shoot:  herShoot,
+    })
+  });
+  const d = await r.json();
+
+  yourHits   = d.your_hits;
+  herHits    = d.her_hits;
+  roundCount = d.round_num;
+  updateScoreUI();
+
+  // Flash result
+  const res = document.getElementById('round-result');
+  res.classList.remove('d-none');
+  if (d.you_scored && d.she_scored) {
+    res.innerHTML = '💥 Double hit! Both take a point.';
+    res.className = 'mt-2 text-center fw-bold text-warning';
+  } else if (d.you_scored) {
+    res.innerHTML = '🎯 You hit her! +1';
+    res.className = 'mt-2 text-center fw-bold text-success';
+  } else if (d.she_scored) {
+    res.innerHTML = '😬 She hit you! -1';
+    res.className = 'mt-2 text-center fw-bold text-danger';
+  } else {
+    res.innerHTML = '💨 Both missed!';
+    res.className = 'mt-2 text-center fw-bold text-muted';
+  }
+
+  if (d.winner) {
+    setTimeout(() => {
+      if (d.winner === 'you') {
+        res.innerHTML = '🏆 YOU WIN THE GAME!';
+        res.className = 'mt-2 text-center fw-bold text-success fs-5';
+      } else {
+        res.innerHTML = '😤 She wins this game. Rematch?';
+        res.className = 'mt-2 text-center fw-bold text-danger fs-5';
+      }
+    }, 800);
+  }
+
+  clearSelections();
+  await loadStats();
+  await loadHistory();
+}
+
+// ── Undo ──────────────────────────────────────────────────────────────────
+async function undoRound() {
+  if (!confirm('Undo last round?')) return;
+  await fetch('/api/rounds/last', {method:'DELETE'});
+  await loadActiveGame();
+  await loadStats();
+  document.getElementById('round-result').classList.add('d-none');
+}
+
+// ── Stats ─────────────────────────────────────────────────────────────────
+async function loadStats() {
+  const r = await fetch('/api/stats');
+  const d = await r.json();
+
+  if (!d) {
+    document.getElementById('no-stats').classList.remove('d-none');
+    document.getElementById('stats-content').classList.add('d-none');
+    document.getElementById('rec-card').classList.add('d-none');
+    document.getElementById('rec-none').classList.remove('d-none');
+    return;
+  }
+
+  document.getElementById('no-stats').classList.add('d-none');
+  document.getElementById('stats-content').classList.remove('d-none');
+
+  document.getElementById('st-total').textContent    = d.total_rounds;
+  document.getElementById('st-your-rate').textContent= d.hit_rate_you + '%';
+  document.getElementById('st-her-rate').textContent = d.hit_rate_her + '%';
+
+  // Bars
+  renderBars('her-hide-bars',  d.her_hide_pct,  '#3fb950');
+  renderBars('her-shoot-bars', d.her_shoot_pct, '#f85149');
+
+  // Recommendation
+  if (d.total_rounds >= 3) {
+    document.getElementById('rec-card').classList.remove('d-none');
+    document.getElementById('rec-none').classList.add('d-none');
+    document.getElementById('rec-hide').textContent  = d.best_hide;
+    document.getElementById('rec-shoot').textContent = d.best_shoot;
+    document.getElementById('rec-reason').innerHTML  =
+      `She hides at ${d.best_shoot} most<br>(${d.her_hide_pct[d.best_shoot-1]}% of rounds)<br><br>She shoots at ${4 - d.best_hide} most<br>— avoid it`;
+  } else {
+    document.getElementById('rec-card').classList.add('d-none');
+    document.getElementById('rec-none').classList.remove('d-none');
+  }
+
+  // Combos
+  const cl = document.getElementById('combos-list');
+  cl.innerHTML = '';
+  d.top_combos.forEach((c, i) => {
+    const medal = i===0 ? '🥇' : i===1 ? '🥈' : '🥉';
+    cl.innerHTML += `<div class="d-flex align-items-center gap-2 mb-2">
+      <span>${medal}</span>
+      <span class="combo-badge">Hide <strong>${c.hide}</strong>, Shoot <strong>${c.shoot}</strong></span>
+      <span class="text-muted small">${c.count}× (${c.pct}%)</span>
+    </div>`;
+  });
+
+  // Sequential hint
+  if (d.last_her_hide) {
+    document.getElementById('seq-card').classList.remove('d-none');
+    const maxIdx = d.seq_hide_pct.indexOf(Math.max(...d.seq_hide_pct));
+    document.getElementById('seq-content').innerHTML =
+      `Last round she hid at <strong>${d.last_her_hide}</strong> and shot at <strong>${d.last_her_shoot}</strong>.<br>
+       After hiding at ${d.last_her_hide}, she tends to hide at <strong>${maxIdx+1}</strong> next (${d.seq_hide_pct[maxIdx]}% of similar rounds).`;
+  }
+}
+
+function renderBars(containerId, pcts, color) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = '';
+  pcts.forEach((pct, i) => {
+    el.innerHTML += `
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <span style="width:50px;font-size:0.78rem;color:#8b949e">Pos ${i+1}</span>
+        <div class="stat-bar-bg flex-grow-1">
+          <div class="stat-bar-fill" style="width:${pct}%;background:${color}"></div>
+        </div>
+        <span style="width:32px;text-align:right;font-size:0.78rem;color:#8b949e">${pct}%</span>
+      </div>`;
+  });
+}
+
+// ── History ───────────────────────────────────────────────────────────────
+async function loadHistory() {
+  const r = await fetch('/api/games/history');
+  const games = await r.json();
+  const el = document.getElementById('game-history');
+  if (games.length === 0) {
+    el.innerHTML = '<div class="text-muted small text-center py-2">No completed games yet</div>';
+    return;
+  }
+  el.innerHTML = games.map(g => `
+    <div class="round-row d-flex align-items-center gap-2">
+      <span class="badge ${g.winner==='you' ? 'bg-success' : 'bg-danger'}">${g.winner==='you'?'WIN':'LOSS'}</span>
+      <span class="text-muted small">${g.your_hits}–${g.her_hits} in ${g.rounds} rounds</span>
+      <span class="text-muted ms-auto" style="font-size:0.7rem">${g.created_at.slice(0,10)}</span>
+    </div>`).join('');
+}
+
+init();
+</script>
+</body>
+</html>
